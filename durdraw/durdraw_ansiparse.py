@@ -228,6 +228,27 @@ def parse_ansi_escape_codes(text, filename = None, appState=None, caller=None, c
         width = 80
     if height > 8500:
         height = 1000
+
+    defaults = (appState.defaultFgColor, appState.defaultBgColor)
+    new_frame, has_indexed_colors = _parse_ansi_frame(
+        text, appState, maxWidth, width, height,
+        caller=caller, console=console, debug=debug,
+    )
+    if has_indexed_colors and appState.colorMode == "16":
+        appState.ui.switchTo256ColorMode()
+    elif not has_indexed_colors and appState.colorMode == "256":
+        appState.ui.switchTo16ColorMode()
+        if defaults != (appState.defaultFgColor, appState.defaultBgColor):
+            # Implicit, bold and reset colors depend on the palette defaults.
+            # Replay the same input after the mode switch has set those defaults.
+            del new_frame
+            new_frame, _ = _parse_ansi_frame(text, appState, maxWidth, width, height)
+    return new_frame
+
+
+def _parse_ansi_frame(
+    text, appState, maxWidth, width, height, *, caller=None, console=False, debug=False
+):
     new_frame = durmovie.Frame(width, height + 1)
     i = 0   # index into the file blob
     col_num = 0
@@ -389,7 +410,7 @@ def parse_ansi_escape_codes(text, filename = None, appState=None, caller=None, c
                 i = end_index + 1   # move on to next byte
                 continue
             else:   # Some other escape code, who cares for now
-                if appState.debug:
+                if appState.debug and caller is not None:
                     caller.notify(f"Unknown escape character type encountered: {text[end_index]}")
                 i = end_index + 1   # move on to next byte
                 continue
@@ -422,32 +443,22 @@ def parse_ansi_escape_codes(text, filename = None, appState=None, caller=None, c
                 pdb.set_trace()
             except IndexError:
                 parse_error = True
-                if debug:
+                if debug and caller is not None:
                     caller.notify(f"Error writing content. Width: {width}, Height: {height}, line: {line_num}, col: {col_num}, char: {character}, pos: {i}")
             try:
                 new_frame.newColorMap[line_num][col_num] = [fg_color, bg_color]
             except IndexError:
                 parse_error = True
-                if debug:
+                if debug and caller is not None:
                     caller.notify(f"Error writing color. Width: {width}, Height: {height}, line: {line_num}, col: {col_num}, pos: {i}")
             col_num += 1
         i += 1
     if console:    
         print("")
         print(f"Lines: {line_num}, Columns: {max_col}")
-    if parse_error and appState.debug:
+    if parse_error and appState.debug and caller is not None:
         caller.notify(f"Possible errors detected while loading this file. It may not display correctly.")
-    height = line_num
-    width = max_col
-    frame = durmovie.Frame(height, width)
-    line_num = 0
-    col_num = 0
-    # maybe usethis for the color: dur_ansilib.ansi_code_to_dur_16_color[fg_ansi]
-    if hi_color_codes_found and appState.colorMode == "16":
-        appState.ui.switchTo256ColorMode()
-    elif not hi_color_codes_found and appState.colorMode == "256":
-        appState.ui.switchTo16ColorMode()
-    return new_frame
+    return new_frame, hi_color_codes_found
 
 
 if __name__ == "__main__":

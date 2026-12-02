@@ -63,3 +63,59 @@ def test_csi_backward_and_up_clamp_to_origin():
 
 def test_incomplete_csi_at_eof_does_not_crash_width_scan():
     assert get_width_and_height_of_ansi_blob("abc\x1b[\x00\x00") == (0, 0)
+
+def test_16_color_ansi_uses_16_color_defaults_on_first_load():
+    state = app_state()
+    state.colorMode = "256"
+    state.defaultFgColor = 7
+
+    def switch_to_16_colors():
+        state.colorMode = "16"
+        state.defaultFgColor = 8
+
+    state.ui = SimpleNamespace(switchTo16ColorMode=switch_to_16_colors)
+    text = "A\x1b[1mB\x1b[0;47mC\x1b[1mD\x1b[0;33mE\x1b[1;37mF\x1b[0mG\n"
+
+    first_load = parse_ansi_escape_codes(text, appState=state)
+    reload = parse_ansi_escape_codes(text, appState=state)
+
+    assert state.colorMode == "16"
+    assert first_load.content[0][:7] == list("ABCDEFG")
+    assert first_load.newColorMap[0][:7] == [
+        [8, 0], [16, 0], [8, 7], [16, 7], [7, 0], [16, 0], [8, 0]
+    ]
+    assert first_load.newColorMap == reload.newColorMap
+
+
+def test_late_indexed_color_keeps_original_256_color_defaults():
+    state = app_state()
+    state.colorMode = "256"
+    state.defaultFgColor = 7
+    text = "A\x1b[1mB\x1b[0mC\x1b[38;5;201mD\x1b[0mE\n"
+
+    frame = parse_ansi_escape_codes(text, appState=state)
+
+    assert state.colorMode == "256"
+    assert frame.newColorMap[0][:5] == [[7, 0], [15, 0], [7, 0], [201, 0], [7, 0]]
+
+
+def test_palette_switch_reports_parse_diagnostics_once(capsys):
+    state = app_state()
+    state.colorMode = "256"
+    state.defaultFgColor = 7
+    state.debug = True
+    notifications = []
+
+    def switch_to_16_colors():
+        state.colorMode = "16"
+        state.defaultFgColor = 8
+
+    state.ui = SimpleNamespace(switchTo16ColorMode=switch_to_16_colors)
+    caller = SimpleNamespace(notify=notifications.append)
+
+    parse_ansi_escape_codes(
+        "\x1b[?25lA\n", appState=state, caller=caller, console=True,
+    )
+
+    assert capsys.readouterr().out.count("Lines:") == 1
+    assert len(notifications) == 1
