@@ -57,6 +57,14 @@ ALL_FILE_MASKS = ['*']
 
 class UserInterface():  # Separate view (curses) from this controller
     """ Draws user interface, has main UI loop. """
+    def setUserLocale(self):
+        """ Use the locale from the environment, falling back to the default
+        locale if the system doesn't support it (like LANG=en_US.ISO-8859-1 on macOS). """
+        try:
+            locale.setlocale(locale.LC_ALL, '')
+        except locale.Error:
+            self.log.warning('Unsupported locale setting, using the default locale')
+
     #def __init__(self, stdscr, app):
     def __init__(self, app):
         signal.signal(signal.SIGINT, self.sigint_handler)
@@ -83,7 +91,7 @@ class UserInterface():  # Separate view (curses) from this controller
         self.selected_item_number = 0
         self.diz_caching_thread = None
         # initialize screen and draw the 'canvas'
-        locale.setlocale(locale.LC_ALL, '')    # set your locale
+        self.setUserLocale()    # set your locale
         self.realstdscr = curses.initscr()
         realmaxY,realmaxX = self.realstdscr.getmaxyx() # test size
         self.appState.realmaxY = realmaxY
