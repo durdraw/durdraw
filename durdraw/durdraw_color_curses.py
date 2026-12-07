@@ -597,7 +597,12 @@ class AnsiArtStuff():
         curses.init_pair(61, curses.COLOR_WHITE, curses.COLOR_RED)  # 8,4
         curses.init_pair(62, curses.COLOR_WHITE, curses.COLOR_MAGENTA)  # 8,5
         curses.init_pair(63, curses.COLOR_WHITE, curses.COLOR_YELLOW) # 8,6
-        curses.init_pair(64, curses.COLOR_WHITE, curses.COLOR_WHITE)   # 8,7
+        # Terminals with only 8 colors (e.g. TERM=xterm or vt100) have just 64
+        # color pairs (0-63), so pair 64 may not exist. Skip it and reuse pair 57
+        # for those combinations, as the other color maps already do.
+        has_pair_64 = curses.COLOR_PAIRS > 64
+        if has_pair_64:
+            curses.init_pair(64, curses.COLOR_WHITE, curses.COLOR_WHITE)   # 8,7
         #curses.init_pair(64, defaultBg, curses.COLOR_RED)   # 8,7
         # ^ this doesn't work ?!@ ncurses pair # must be between 1 and 63
         # or ncurses (const?) COLOR_PAIR - 1 
@@ -651,6 +656,10 @@ class AnsiArtStuff():
              #(16,7):57,  # 57 instead of 64, because we switch color maps for black
              (16,7):64,  
              } # (fg,bg):cursespair
+        if not has_pair_64:
+            for key, pair in self.colorPairMap.items():
+                if pair == 64:
+                    self.colorPairMap[key] = 57
 
     def initColorPairs_cga_old(self):
        """ Setup ncurses color pairs for ANSI colors """
