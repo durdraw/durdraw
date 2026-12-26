@@ -106,6 +106,7 @@ def get_width_and_height_of_ansi_blob(text, width=80):
     saved_col_num = 0
     saved_line_num = 0
     max_col = 0
+    max_line = 0    # lowest line with something on it
     while i < len(text):
         if i % 10_000 == 0 or i+1 == len(text):
             LOGGER.debug('scanning', {'i': i+1, 'total': len(text), 'pct': round((i+1)/len(text)*100, 2)})
@@ -131,6 +132,9 @@ def get_width_and_height_of_ansi_blob(text, width=80):
             elif text[end_index] == 'C':      # Move the cursor forward X spaces
                 escape_sequence = text[i + 2:end_index]
                 move_by_amount = csi_count(escape_sequence)
+                if col_num >= width:    # wrap like _parse_ansi_frame() does
+                    col_num = 0
+                    line_num += 1
                 col_num += move_by_amount
                 i = end_index + 1
                 continue    # jump the while
@@ -157,6 +161,7 @@ def get_width_and_height_of_ansi_blob(text, width=80):
                     # using a sledgehammer to claer the screen
                     #new_frame = durmovie.Frame(width, height + 1)
                     col_num, line_num = 0, 0
+                    max_line = 0
                 i = end_index + 1   # move on to next byte
                 continue
             elif text[end_index] == 's':    # save current position/state
@@ -175,19 +180,22 @@ def get_width_and_height_of_ansi_blob(text, width=80):
             col_num = 0
         elif text[i] == '\r':  # windows style newline (CR)
             pass    # pfft
+        elif text[i:i + 6] == '\x1aCOMNT':  # Sauce comments, not part of the art
+            break
+        elif text[i] in '\x00\x1a': # the parser skips these, too
+            pass
         elif text[i:i + 5] == 'SAUCE' and len(text) - i == 128:   # SAUCE record found
             i += 128
             # Wee, I'm flying
         else:   # printable character (hopefully)
-            if col_num == width:
+            if col_num >= width:
                 col_num = 0
                 line_num += 1
-            character = text[i]
-            character = text[i]
+            max_line = max(max_line, line_num)
             col_num += 1
         i += 1
     width = max_col
-    height = line_num
+    height = max(max_line, line_num)
     return width, height
 
 def parse_ansi_escape_codes(text, filename = None, appState=None, caller=None, console=False, debug=False, convert_control_codes=True, maxWidth=80):
@@ -206,17 +214,14 @@ def parse_ansi_escape_codes(text, filename = None, appState=None, caller=None, c
             if sauce.width == None:
                 sauce.width = maxWidth
             maxWidth = sauce.width
-            width = sauce.width
-            height = sauce.height
             #caller.notify(f"Sauce pulled: author: {sauce.author}, title: {sauce.title}, width {width}, height {height}")
-    if sauce != None:
-        if not sauce.height:
-            width, height = get_width_and_height_of_ansi_blob(text)
-            width = sauce.width
-        if not sauce.sauce_found or width > 200 or height > 1200:   # let the dodgy function guess
-            width, height = get_width_and_height_of_ansi_blob(text)
-    else:
-        width, height = get_width_and_height_of_ansi_blob(text)
+    width, height = get_width_and_height_of_ansi_blob(text, maxWidth)
+    if sauce != None and sauce.sauce_found:
+        width = sauce.width
+        # The height in the Sauce is often missing, or only the 25 lines of a
+        # screen. Never use less than the art needs, or the rest gets lost.
+        if sauce.height <= 1200:    # more than that is probably wrong
+            height = max(height, sauce.height)
 
     width = max(width, maxWidth)
     height += 1
@@ -424,6 +429,8 @@ def _parse_ansi_frame(
             pass    # pfft
         elif text[i] == '\x00': # Null byte
             pass
+        elif text[i:i + 6] == '\x1aCOMNT':  # Sauce comments, not part of the art
+            break
         elif text[i] == '\x1a': # ctl-z code, EOF, just before the SAUCE
             pass
         elif text[i:i + 5] == 'SAUCE' and len(text) - i == 128:   # SAUCE record found
