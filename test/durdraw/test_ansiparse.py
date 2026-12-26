@@ -188,3 +188,17 @@ def test_size_scan_remembers_the_lowest_line():
     frame = parse_ansi_escape_codes(text, appState=app_state())
 
     assert "".join(frame.content[50]).rstrip() == "bottom"
+
+
+def test_null_byte_is_a_blank():
+    frame = parse_ansi_escape_codes("A\x00\x00B", appState=app_state())
+
+    assert "".join(frame.content[0]).rstrip() == "A  B"
+
+
+def test_nothing_is_drawn_after_the_end_of_file_character():
+    text = "\x1b[44mA\x1a\x00\x00\x00"
+
+    frame = parse_ansi_escape_codes(text, appState=app_state())
+
+    assert frame.newColorMap[0][:3] == [[8, 1], [8, 0], [8, 0]]

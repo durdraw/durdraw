@@ -180,10 +180,8 @@ def get_width_and_height_of_ansi_blob(text, width=80):
             col_num = 0
         elif text[i] == '\r':  # windows style newline (CR)
             pass    # pfft
-        elif text[i:i + 6] == '\x1aCOMNT':  # Sauce comments, not part of the art
+        elif text[i] == '\x1a': # ctl-z code, EOF. Only the SAUCE comes after it
             break
-        elif text[i] in '\x00\x1a': # the parser skips these, too
-            pass
         elif text[i:i + 5] == 'SAUCE' and len(text) - i == 128:   # SAUCE record found
             i += 128
             # Wee, I'm flying
@@ -427,12 +425,8 @@ def _parse_ansi_frame(
             col_num = 0
         elif text[i] == '\r':  # windows style newline (CR)
             pass    # pfft
-        elif text[i] == '\x00': # Null byte
-            pass
-        elif text[i:i + 6] == '\x1aCOMNT':  # Sauce comments, not part of the art
+        elif text[i] == '\x1a': # ctl-z code, EOF. Only the SAUCE comes after it
             break
-        elif text[i] == '\x1a': # ctl-z code, EOF, just before the SAUCE
-            pass
         elif text[i:i + 5] == 'SAUCE' and len(text) - i == 128:   # SAUCE record found
             i += 128
         else:   # printable character (hopefully)
@@ -440,6 +434,8 @@ def _parse_ansi_frame(
                 col_num = 0
                 line_num += 1
             character = text[i]
+            if character == '\x00': # Null byte, DOS shows a blank
+                character = ' '
             try:
                 # Convert CP437 control codes
                 if ord(character) < 0x19:
