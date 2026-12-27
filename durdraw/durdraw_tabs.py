@@ -85,6 +85,14 @@ class TabsManager:
         #self.current_tab_index = len(self.tabs) - 1
         self.current_tab = new_tab
 
+    def current_tab_number(self):
+        try:
+            num = self.tabs.index(self.current_tab)
+        except ValueError:
+            num = None
+        return num
+
+
 
     def close_current_tab(self):
         if not self.tabs or len(self.tabs) == 1:

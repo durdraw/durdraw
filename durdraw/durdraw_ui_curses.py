@@ -586,10 +586,14 @@ class UserInterface():  # Separate view (curses) from this controller
         return ncurses_color_value
 
     def setWindowTitle(self, title):
+        if self.tabs.current_tab_number() != None:
+            tab_number = self.tabs.current_tab_number()
+        else:
+            tab_number = ""
         if title == "":
             title = f"durdraw"
         else:
-            title = f"durdraw - {title}"
+            title = f"durdraw: {tab_number} {title}"
         sys.stdout.write(f"\x1b]2;{title}\x07")
         sys.stdout.write(f'\33]0;{title}\a')
         sys.stdout.flush()
