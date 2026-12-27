@@ -1654,6 +1654,7 @@ class UserInterface():  # Separate view (curses) from this controller
                 "n, left mouse - Load next file",
                 "p - Load previous file",
                 "v - Set VGA Terminal Colors",
+                "S - Show in Sixel high resolution",
                 "Enter, Esc - Back to file list",
                 "?, h, F1 - Help",
                 "q - Exit Viewer"
@@ -1690,6 +1691,12 @@ class UserInterface():  # Separate view (curses) from this controller
         #self.notify(helpString, pause=True)
         self.showDurViewHelp()
         self.cursorOff()
+
+    def showSixelPreview(self):
+        # Relies on internal sixel preview menu plugin
+        self.statusBar.menus["Menu"].items['Sixel Preview']['on_click']()
+        self.stdscr.clear()
+        self.hardRefresh()
 
     def apply_neofetch_keys(self):
         """ Called by the user at Runtime to search/replace inside the app. """
@@ -1855,6 +1862,9 @@ class UserInterface():  # Separate view (curses) from this controller
             self.refresh()
 
             #self.showFileInformation()
+
+        elif c in [ord('S')]:
+            self.showSixelPreview()
 
         elif c in [curses.KEY_DOWN, ord('j')]:
             if self.appState.topLine + self.realmaxY < self.mov.sizeY:  # wtf?
