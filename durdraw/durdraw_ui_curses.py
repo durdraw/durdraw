@@ -1702,6 +1702,7 @@ class UserInterface():  # Separate view (curses) from this controller
 
     def downloadFileFromURL(self, url):
         if url == None: # Probably not a 16c/remote file loaded.
+            self.notify("Not a remote file. Nothing to download.")
             return False
         filename = os.path.basename(urllib.parse.urlparse(url).path)
 
