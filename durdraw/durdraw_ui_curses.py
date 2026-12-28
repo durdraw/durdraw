@@ -1650,11 +1650,12 @@ class UserInterface():  # Separate view (curses) from this controller
                 "End - Scroll to bottom",
                 "+, = - Increase animation speed",
                 "- - Decrease animation speed",
+                "D - Download original file from 16colo.rs",
                 "i - Show file information",
                 "n, left mouse - Load next file",
                 "p - Load previous file",
-                "v - Set VGA Terminal Colors",
                 "S - Show in Sixel high resolution",
+                "v - Set VGA Terminal Colors",
                 "Enter, Esc - Back to file list",
                 "?, h, F1 - Help",
                 "q - Exit Viewer"
@@ -1680,6 +1681,7 @@ class UserInterface():  # Separate view (curses) from this controller
         c = self.stdscr.getch()
         self.stdscr.nodelay(1) # do not wait for input when calling getch
         self.clearStatusLine()
+        self.stdscr.clear()
 
     def justPass(self):
         """ Dummy callback for menu item repurposing """
@@ -1697,6 +1699,67 @@ class UserInterface():  # Separate view (curses) from this controller
         self.statusBar.menus["Menu"].items['Sixel Preview']['on_click']()
         self.stdscr.clear()
         self.hardRefresh()
+
+    def downloadFileFromURL(self, url):
+        if url == None: # Probably not a 16c/remote file loaded.
+            return False
+        filename = os.path.basename(urllib.parse.urlparse(url).path)
+
+        self.promptPrint(f"Download filename [{filename}]: ")
+        self.stdscr.nodelay(0) # wait for input when calling getch
+        curses.echo()
+        new_filename = str(self.stdscr.getstr().decode('utf-8'))
+        curses.noecho()
+        self.stdscr.nodelay(1) # dont wait for input when calling getch
+        if new_filename.replace(' ', '') != '':
+            filename = new_filename
+
+        if os.path.exists(filename):
+            self.promptPrint(f"{filename}: File already exists. Overwrite? ")
+            prompting = True
+            while prompting:
+                c = self.stdscr.getch()
+                time.sleep(0.01)
+                if c in [121, 89]: # y or Y
+                    prompting = False
+                if c in [110, 78]: # n or N
+                    prompting = False
+                    self.notify("Canceled. File not saved.")
+                    return False
+
+        #urllib.request.urlretrieve(url, filename)
+        #req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request(url)
+
+
+        try:
+            with urllib.request.urlopen(req, timeout=15) as response:
+                # Optional: Explicitly check for HTTP 200 OK (handles 204 No Content, etc.)
+                if response.status != 200:
+                    raise urllib.error.HTTPError(
+                        url, response.status, "Unexpected status code", response.headers, None
+                    )
+
+                with open(filename, "wb") as out_file:
+                    shutil.copyfileobj(response, out_file)
+
+            # Optional: Verify the file actually exists and isn't 0 bytes
+            if os.path.exists(filename) and os.path.getsize(filename) > 0:
+                self.notify(f"Success: Downloaded '{filename}' ({os.path.getsize(filename)} bytes).")
+            else:
+                self.notify(f"Warning: '{filename}' was created, but it is empty.")
+
+        except urllib.error.HTTPError as e:
+            # Server responded with an error code (e.g., 404 Not Found, 403 Forbidden)
+            self.notify(f"Download failed: Server returned HTTP {e.code} ({e.reason}).")
+
+        except urllib.error.URLError as e:
+            # Network-level failure (e.g., no internet, invalid domain, connection timeout)
+            self.notify(f"Download failed: Could not reach server ({e.reason}).")
+
+        except OSError as e:
+            # Local disk issue (e.g., permission denied, disk full)
+            self.notify(f"Download failed: Could not save file locally ({e}).")
 
     def apply_neofetch_keys(self):
         """ Called by the user at Runtime to search/replace inside the app. """
@@ -1865,6 +1928,9 @@ class UserInterface():  # Separate view (curses) from this controller
 
         elif c in [ord('S')]:
             self.showSixelPreview()
+
+        elif c in [ord('D')]:
+            self.downloadFileFromURL(self.appState.remote_url)
 
         elif c in [curses.KEY_DOWN, ord('j')]:
             if self.appState.topLine + self.realmaxY < self.mov.sizeY:  # wtf?
@@ -4653,6 +4719,7 @@ class UserInterface():  # Separate view (curses) from this controller
             self.stdscr.clear()
             self.hardRefresh()
             self.appState.fileShortPath = url
+            self.appState.remote_url = url
         return True
 
     def toggleColorScrolling(self):
@@ -6072,56 +6139,6 @@ class UserInterface():  # Separate view (curses) from this controller
 
         return False, False
 
-    def open(self):
-        self.clearStatusLine()
-        if self.appState.modified:
-            self.promptPrint("Changes have not been saved! Are you sure you want to load another file? (Y/N) ")
-            prompting = True
-            while prompting:
-                time.sleep(0.01)
-                c = self.stdscr.getch()
-                if c == 121:   # 121 = y
-                    prompting = False
-                elif c == 110 or c == 27: # 110 == n, 27 == esc
-                    prompting = False
-                    return None
-                time.sleep(0.01)
-            self.clearStatusLine()
-
-        self.move(self.mov.sizeY, 0)
-        self.stdscr.nodelay(0) # wait for input when calling getch
-        self.promptPrint("File format? [I] ASCII, [D] DUR (or JSON), [ESC] Cancel: ")
-        prompting = True
-        while prompting:
-            c = self.stdscr.getch()
-            time.sleep(0.01)
-            if c == 105:   # 105 i = ascii
-                loadFormat = 'ascii'
-                prompting = False
-            elif c == 100: # 100 = d = dur
-                loadFormat = 'dur'
-                prompting = False
-            elif c == 27: # 27 = esc = cancel
-                self.clearStatusLine()
-                prompting = False
-                return None
-        self.clearStatusLine()
-        self.promptPrint("Enter file name to open: ")
-        curses.echo()
-        shortfile = self.stdscr.getstr().decode('utf-8')
-        curses.noecho()
-        if shortfile.replace(' ', '') == '':
-            self.notify("File name cannot be empty.")
-            return False
-        self.clearStatusLine()
-        if not self.loadFromFile(shortfile, loadFormat):
-            return False
-        self.undo = UndoManager(self, appState = self.appState) # reset undo system
-        self.stdscr.redrawwin()
-        self.stdscr.clear()
-        #self.refresh()      # so we can see the new ascii in memory.
-        self.hardRefresh()      # so we can see the new ascii in memory.
-
     def convertToCurrentFormat(self, fileColorMode = None):   # should this and loadFromFile be in a
         # separate class for file operations? or into Movie() or Options() ?
         # then loadFromFile could return a movie object instead.
@@ -6190,6 +6207,7 @@ class UserInterface():  # Separate view (curses) from this controller
         self.opts.saveFileFormat = self.appState.durFileVer
 
     def loadFromFile(self, shortfile, loadFormat):  # shortfile = non full path filename
+        self.appState.remote_url = None
         filename = os.path.expanduser(shortfile)
         if loadFormat == 'ascii': # or ANSI...
             try:
@@ -8285,6 +8303,7 @@ If this persists, You might want to reinstall Durdraw...
         if self.appState.play_queue_position >= len(self.appState.play_queue):
             return False
         queue_item = self.appState.play_queue[self.appState.play_queue_position]
+        self.appState.remote_url = None
         if self.isSixteenColorsQueueItem(queue_item):
             _, pack, filename = queue_item
             if getattr(self, "sixteenc_api", None) is None:

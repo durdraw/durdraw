@@ -63,6 +63,7 @@ class AppState():
         self.sixteenc_api = None
         self.sixteenc_year = None
         self.sixteenc_pack = None
+        self.remote_url = None
 
         # Brushes and drawing
         self.drawChar = '$'
