@@ -2052,7 +2052,14 @@ class UserInterface():  # Separate view (curses) from this controller
                 self.pressingButton = False
                 if self.pushingToClip:
                     self.pushingToClip = False
-                if c == 91: c = self.stdscr.getch() # alt-arrow does this in this mrxvt 5.x build
+                if c == ord('['):
+                    # mrxvt can prefix Alt-arrows with '['. Keep Alt-[ on an
+                    # empty read and put a queued Esc or palette key back.
+                    following = self.stdscr.getch()
+                    if following == 27 or curses.KEY_F1 <= following <= curses.KEY_F10:
+                        curses.ungetch(following)
+                    elif following != curses.ERR:
+                        c = following
                 if c in [61, 43]: # esc-= and esc-+ - fps up
                     self.increaseFPS()
                     self.appState.sleep_time = (1000.0 / self.opts.framerate) / 1000.0
@@ -2085,8 +2092,8 @@ class UserInterface():  # Separate view (curses) from this controller
                     elif self.appState.colorMode == "256":
                         self.statusBar.colorPicker.handler.move_up_256()
                     c = None 
-                elif c == 91 or c == 339:   # alt-[ previous character set. apparently this doesn't work
-                    self.prevCharSet() # during playback, c == -1, so 339 is alt-pgup, as a backup
+                elif c in (ord('['), curses.KEY_PPAGE):  # Alt-[ or Alt-PgUp
+                    self.prevCharSet()
                 elif c == 93 or c == 338:   # alt-] (93) or aplt-pagdown next character set
                     self.nextCharSet()
                 elif c == 83:       # alt-S - pick a character set
